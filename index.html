@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JRLG 1 — LIMITED EDITION 2D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10151c;color:#fff;font-family:Arial,sans-serif}canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 4px #000}
+#brand{position:absolute;top:16px;left:20px;font-weight:900;font-size:25px;color:#ff4545;letter-spacing:2px}#brand small{display:block;font-size:10px;color:#f3d68c;letter-spacing:4px}
+#stats,#mission{position:absolute;top:68px;background:#111923e8;border:1px solid #ffffff35;border-radius:10px;padding:10px 14px;line-height:1.65}
+#stats{left:20px}#mission{right:20px;width:260px}#mission b{color:#f3d68c}
+#help{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);background:#111923e8;border:1px solid #ffffff35;border-radius:9px;padding:9px 14px;font-size:13px;white-space:nowrap}
+#overlay{position:fixed;inset:0;display:grid;place-items:center;background:#05080ddd;z-index:3}.panel{width:min(520px,92vw);padding:30px;border:1px solid #e83b43;border-radius:18px;background:linear-gradient(145deg,#202b3a,#0b1018);text-align:center;box-shadow:0 20px 80px #000}
+h1{font-size:38px;margin:0;color:#ff4545;letter-spacing:2px}h2{font-size:17px;color:#f3d68c;letter-spacing:4px;margin:7px 0 18px}button{background:#e3323b;color:white;border:0;border-radius:9px;padding:13px 28px;font-weight:bold;font-size:17px;cursor:pointer}
+#toast{position:fixed;top:24%;left:50%;transform:translateX(-50%);color:#ffe28a;font-size:22px;font-weight:bold;opacity:0;pointer-events:none}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="brand">JRLG 1<small>LIMITED EDITION · 2D PC DVD</small></div>
+<div id="stats">Rýchlosť: <b id="speed">0</b> km/h<br>Hotovosť: €<b id="cash">0</b><br>Checkpointy: <b id="count">0</b>/5</div>
+<div id="mission"><b>AKTUÁLNA MISIA</b><div id="mt" style="margin-top:5px">Prvé kilometre</div><div id="md" style="font-size:13px;margin-top:5px">Dostaň sa k žltému checkpointu.</div></div>
+<div id="help">WASD / šípky: jazda · SPACE: brzda · R: reset · M: mapa</div></div>
+<div id="toast"></div>
+<div id="overlay"><div class="panel"><h1>JRLG 1</h1><h2>LIMITED EDITION</h2><p>2D pohľad zhora na otvorené mesto Javorov. Jazdi, objavuj ulice a dokonči doručovacie checkpointy.</p><p style="font-size:13px;color:#aab6c8">Offline PC hra · Hrateľný 2D prototyp</p><button id="start">SPUSTIŤ HRU</button></div></div>
+<script>
+(()=>{const c=document.getElementById('game'),ctx=c.getContext('2d');let W,H,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))e.preventDefault();if(e.key.toLowerCase()==='r')reset();if(e.key.toLowerCase()==='m')showMap=!showMap});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let started=false,showMap=false,cash=0,done=new Set(),toastTimer=0;const car={x:0,y:0,a:0,v:0};
+const cps=[{x:0,y:-250},{x:330,y:-230},{x:350,y:210},{x:-300,y:280},{x:-350,y:-80}];
+const buildings=[];
+for(let gx=-8;gx<=8;gx++)for(let gy=-8;gy<=8;gy++){if(gx%2===0&&gy%2===0&&!(gx===0&&gy===0)){let seed=Math.abs((gx*92821+gy*68917+12345)%997)/997;buildings.push({x:gx*180+45,y:gy*180+45,w:75+seed*45,h:70+(1-seed)*55,color:['#697b8d','#a18d79','#667d76','#8b9299','#806d68'][Math.floor(seed*5)],seed})}}
+function reset(){car.x=0;car.y=0;car.a=0;car.v=0}
+function roadLine(x1,y1,x2,y2){ctx.strokeStyle='#d6c78a';ctx.lineWidth=3;ctx.setLineDash([18,18]);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([])}
+function world(){ctx.fillStyle='#526b59';ctx.fillRect(-5000,-5000,10000,10000);
+ // road grid at 180-unit intervals
+ for(let n=-9;n<=9;n++){let p=n*180;ctx.fillStyle='#353b42';ctx.fillRect(p-42,-5000,84,10000);ctx.fillRect(-5000,p-42,10000,84);ctx.fillStyle='#62686b';ctx.fillRect(p-49,-5000,7,10000);ctx.fillRect(p+42,-5000,7,10000);ctx.fillRect(-5000,p-49,10000,7);ctx.fillRect(-5000,p+42,10000,7);roadLine(p,-5000,p,5000);roadLine(-5000,p,5000,p)}
+ // parks and blocks
+ ctx.fillStyle='#3d704b';ctx.fillRect(-500,-500,90,90);ctx.fillRect(400,400,100,100);
+ for(const b of buildings){ctx.fillStyle='#222a30';ctx.fillRect(b.x+7,b.y+8,b.w,b.h);ctx.fillStyle=b.color;ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#ffffff18';ctx.fillRect(b.x+5,b.y+5,b.w-10,8);ctx.fillStyle='#f2d58b88';for(let x=b.x+14;x<b.x+b.w-8;x+=22)for(let y=b.y+22;y<b.y+b.h-8;y+=24)ctx.fillRect(x,y,9,10);ctx.strokeStyle='#202830';ctx.lineWidth=3;ctx.strokeRect(b.x,b.y,b.w,b.h)}
+ // trees
+ for(let x=-720;x<=720;x+=90)for(let y=-720;y<=720;y+=90){if(Math.abs(x%180)>55&&Math.abs(y%180)>55){ctx.fillStyle='#274c37';ctx.beginPath();ctx.arc(x,y,13,0,7);ctx.fill();ctx.fillStyle='#4d8a52';ctx.beginPath();ctx.arc(x-4,y-4,9,0,7);ctx.fill()}}
+}
+function carDraw(){ctx.save();ctx.translate(car.x,car.y);ctx.rotate(car.a);ctx.fillStyle='#111';ctx.fillRect(-14,-25,8,13);ctx.fillRect(6,-25,8,13);ctx.fillRect(-14,12,8,13);ctx.fillRect(6,12,8,13);ctx.fillStyle='#cf2634';ctx.beginPath();ctx.roundRect(-12,-29,24,58,6);ctx.fill();ctx.fillStyle='#8fd0e7';ctx.fillRect(-9,-15,18,11);ctx.fillRect(-9,4,18,9);ctx.fillStyle='#ffe7a3';ctx.fillRect(-9,-29,6,3);ctx.fillRect(3,-29,6,3);ctx.fillStyle='#ff7777';ctx.fillRect(-8,25,5,3);ctx.fillRect(3,25,5,3);ctx.restore()}
+function checkpoints(){cps.forEach((p,i)=>{if(done.has(i))return;ctx.strokeStyle='#ffe16b';ctx.lineWidth=5;ctx.beginPath();ctx.arc(p.x,p.y,19+Math.sin(performance.now()/180)*3,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#fff2a5';ctx.font='bold 15px Arial';ctx.textAlign='center';ctx.fillText('★',p.x,p.y+5)});ctx.textAlign='left'}
+function mini(){if(!showMap)return;let x=W-185,y=H-185,s=.19;ctx.fillStyle='#0a111ddd';ctx.fillRect(x,y,165,165);ctx.strokeStyle='#fff8';ctx.strokeRect(x,y,165,165);ctx.save();ctx.beginPath();ctx.rect(x,y,165,165);ctx.clip();ctx.translate(x+82,y+82);ctx.scale(s,s);ctx.translate(-car.x,-car.y);ctx.strokeStyle='#737b82';ctx.lineWidth=80;for(let n=-9;n<=9;n++){ctx.beginPath();ctx.moveTo(n*180,-5000);ctx.lineTo(n*180,5000);ctx.stroke();ctx.beginPath();ctx.moveTo(-5000,n*180);ctx.lineTo(5000,n*180);ctx.stroke()}cps.forEach((p,i)=>{if(!done.has(i)){ctx.fillStyle='#ffe16b';ctx.beginPath();ctx.arc(p.x,p.y,18,0,7);ctx.fill()}});ctx.fillStyle='#ff3945';ctx.beginPath();ctx.arc(car.x,car.y,22,0,7);ctx.fill();ctx.restore()}
+function notify(t){let el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;toastTimer=performance.now()+1800}
+let last=performance.now();function frame(now){let dt=Math.min(.04,(now-last)/1000);last=now;
+ if(started){if(keys.w||keys.arrowup)car.v+=dt*250;if(keys.s||keys.arrowdown)car.v-=dt*320;car.v*=Math.pow(keys[' ']?.88:.985,dt*60);car.v=Math.max(-140,Math.min(360,car.v));let steer=(keys.a||keys.arrowleft?-1:0)+(keys.d||keys.arrowright?1:0);car.a+=steer*dt*(1.4+Math.abs(car.v)/100)*(car.v<0?-1:1);let nx=car.x+Math.sin(car.a)*car.v*dt,ny=car.y-Math.cos(car.a)*car.v*dt;
+ // buildings block movement
+ let hit=buildings.some(b=>nx>b.x-18&&nx<b.x+b.w+18&&ny>b.y-18&&ny<b.y+b.h+18);if(!hit){car.x=nx;car.y=ny}else car.v*=-.2;
+ cps.forEach((p,i)=>{if(!done.has(i)&&Math.hypot(car.x-p.x,car.y-p.y)<34){done.add(i);cash+=250;notify('Checkpoint splnený! +€250');document.getElementById('count').textContent=done.size;document.getElementById('cash').textContent=cash;document.getElementById('mt').textContent=done.size===5?'Mesto preskúmané!':'Doručenie '+(done.size+1);document.getElementById('md').textContent=done.size===5?'Všetkých päť checkpointov je hotových!':'Nájdi ďalší žltý checkpoint.'}});
+ document.getElementById('speed').textContent=Math.round(Math.abs(car.v)*.45)}
+ ctx.fillStyle='#17232a';ctx.fillRect(0,0,W,H);ctx.save();ctx.translate(W/2-car.x,H/2-car.y);world();checkpoints();carDraw();ctx.restore();mini();if(now>toastTimer)document.getElementById('toast').style.opacity=0;requestAnimationFrame(frame)}
+requestAnimationFrame(frame);document.getElementById('start').onclick=()=>{started=true;document.getElementById('overlay').style.display='none'};
+})();
+</script></body></html>
