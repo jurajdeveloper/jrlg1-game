@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JRLG 1 — MEGA REALISTIC 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:Arial,Helvetica,sans-serif}
+canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 5px #000}
+#brand{position:absolute;top:18px;left:22px;font-size:26px;font-weight:900;letter-spacing:2px;color:#ff3b48}#brand small{display:block;color:#f0d18a;font-size:10px;letter-spacing:4px;margin-top:3px}
+.box{background:rgba(8,15,23,.78);border:1px solid #ffffff25;border-radius:12px;padding:12px 15px;backdrop-filter:blur(8px)}
+#stats{position:absolute;top:82px;left:22px;line-height:1.8;font-size:14px}#mission{position:absolute;top:82px;right:22px;width:260px;font-size:14px}#mission b{color:#f4d28a}
+#help{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px}
+#map{position:absolute;right:22px;bottom:18px;width:145px;height:145px;border-radius:12px;border:1px solid #ffffff50;background:#101820d9}
+#toast{position:absolute;top:30%;left:50%;transform:translateX(-50%);font-size:23px;font-weight:bold;color:#ffe28c;opacity:0}
+#overlay{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:linear-gradient(120deg,#03070bdc,#101820c9)}
+.panel{width:min(590px,92vw);padding:34px;border:1px solid #ff3b4877;border-radius:20px;background:linear-gradient(145deg,#202c3b,#080d13);text-align:center;box-shadow:0 25px 100px #000}
+h1{font-size:clamp(34px,7vw,58px);margin:0;color:#ff3b48;letter-spacing:3px}h2{font-size:16px;letter-spacing:5px;color:#f4d28a;margin:8px 0 22px}
+p{color:#d2dbe5;line-height:1.6}button{pointer-events:auto;border:0;border-radius:10px;background:#e52d3b;color:white;font-weight:900;font-size:16px;padding:14px 26px;cursor:pointer}
+#camBtn{position:absolute;top:18px;right:22px;pointer-events:auto;background:#182330;border:1px solid #ffffff35;font-size:12px;padding:10px 14px}
+#mobile{display:none;position:fixed;bottom:25px;left:20px;right:20px;z-index:4;justify-content:space-between;pointer-events:auto}
+#mobile button{padding:16px;background:#101923cc;border:1px solid #ffffff40}
+@media(max-width:700px){#mission{width:190px;top:145px;font-size:12px}#stats{font-size:12px}#help{bottom:190px;font-size:10px}#map{width:100px;height:100px;bottom:18px}#mobile{display:flex}}
+</style>
+</head>
+<body>
+<div id="hud">
+<div id="brand">JRLG 1<small>MEGA REALISTIC · 3D OPEN WORLD</small></div>
+<button id="camBtn">CAMERA: THIRD PERSON [C]</button>
+<div id="stats" class="box">Rýchlosť: <b id="speed">0</b> km/h<br>Hotovosť: €<b id="cash">0</b><br>Checkpointy: <b id="count">0</b>/5<br>Stav auta: <b id="condition">100%</b></div>
+<div id="mission" class="box"><b>AKTUÁLNA MISIA</b><div id="mt" style="margin-top:7px">Prvé kilometre</div><div id="md" style="margin-top:6px;color:#d2dbe5">Nájdi žltý marker a prejdi ním.</div></div>
+<div id="help" class="box">WASD / ŠÍPKY — jazda · SPACE — brzda · C — kamera · R — reset</div>
+<div id="toast"></div><canvas id="map"></canvas>
+</div>
+<div id="mobile"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
+<div id="overlay"><div class="panel"><h1>JRLG 1</h1><h2>MEGA REALISTIC 3D</h2><p>Vitaj v Javorove. Preskúmaj otvorené mesto, šoféruj svoje auto a dokonči päť mestských checkpointov. Toto je samostatný 3D prototyp JRLG Studios.</p><p style="font-size:12px;color:#91a2b5">Na načítanie 3D enginu je potrebné internetové pripojenie.</p><button id="start">SPUSTIŤ HRU</button></div></div>
+<script>
+/* Load Three.js from multiple CDNs in case one is blocked */
+(function loadThree(urls, index){
+  if(index >= urls.length){
+    window.THREE_LOAD_FAILED = true;
+    document.getElementById('start').textContent = 'ENGINE SA NENAČÍTAL';
+    document.querySelector('.panel p').textContent =
+      '3D engine sa nepodarilo načítať z dostupných CDN. Skús iný internetový prehliadač alebo sieť.';
+    return;
+  }
+  const s = document.createElement('script');
+  s.src = urls[index];
+  s.onload = () => { window.THREE_LOAD_OK = true; };
+  s.onerror = () => loadThree(urls, index + 1);
+  document.head.appendChild(s);
+})([
+  'https://cdnjs.cloudflare.com/ajax/libs/three.js/r152/three.min.js',
+  'https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js',
+  'https://unpkg.com/three@0.152.2/build/three.min.js'
+]);
+</script>
+<script>
+(()=> {
+if(!window.THREE){
+ document.querySelector('.panel p').textContent='3D engine sa ešte načítava. Počkaj pár sekúnd a skús znova.';
+ let tries=0;
+ const waitForEngine=setInterval(()=>{
+   tries++;
+   if(window.THREE){clearInterval(waitForEngine);location.reload()}
+   if(tries>30){clearInterval(waitForEngine);document.querySelector('.panel p').textContent='3D engine sa nepodarilo načítať. Skontroluj internet alebo skús iný prehliadač.'}
+ },250);
+ return;
+}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9db8ce);scene.fog=new THREE.Fog(0x9db8ce,160,650);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,1200);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.1;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xddeeff,0x40513b,2));
+const sun=new THREE.DirectionalLight(0xffedcf,3);sun.position.set(-120,180,90);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const mat=(color,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const grass=mat(0x526d50),road=mat(0x30363c),side=mat(0x777e82),line=mat(0xe4d69b),concrete=mat(0xaaaeb0),glass=mat(0x173b4c,.25,.3),red=mat(0xb71f2d,.35,.25),rubber=mat(0x101215),white=mat(0xe7e9e9,.25,.1);
+function box(w,h,d,m,x,y,z,parent=scene){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function ground(){let g=new THREE.Mesh(new THREE.PlaneGeometry(1800,1800),grass);g.rotation.x=-Math.PI/2;g.position.y=-.12;g.receiveShadow=true;scene.add(g)}
+ground();
+// Procedural grid roads, lane markings, sidewalks, buildings, trees and streetlights
+for(let n=-5;n<=5;n++){
+ let p=n*100;
+ box(24,.08,1100,road,p,0,0);box(4,.15,1100,side,p-15,.02,0);box(4,.15,1100,side,p+15,.02,0);
+ box(1,.03,1100,line,p,0.07,0);
+ box(1100,.08,24,road,0,0,p);box(1100,.15,4,side,0,.02,p-15);box(1100,.15,4,side,0,.02,p+15);
+ for(let k=-5;k<=5;k++){box(1,.04,8,line,p,0.08,k*100+10);box(8,.04,1,line,k*100+10,.08,p)}
+}
+const buildingMats=[mat(0x8c969d),mat(0xb5a28d),mat(0x667b83),mat(0x9b9b91),mat(0x6d777e),mat(0x927c70)];
+for(let x=-450;x<=450;x+=50)for(let z=-450;z<=450;z+=50){
+ if(Math.abs(x%100)<25||Math.abs(z%100)<25)continue;
+ let seed=Math.abs(Math.sin(x*12.3+z*4.7)),w=22+seed*16,d=22+(1-seed)*15,h=12+seed*65;
+ box(w,h,d,buildingMats[Math.floor(seed*buildingMats.length)],x,h/2,z);
+ // rows of window strips on front
+ for(let y=4;y<h-3;y+=5){box(w*.7,.8,.08,glass,x,y,z+d/2+.05)}
+}
+const treeMat=mat(0x2d6038),trunk=mat(0x5b4632);
+for(let x=-470;x<=470;x+=50)for(let z=-470;z<=470;z+=50){if(Math.abs(x%100)<20&&Math.abs(z%100)<20){box(1.2,5,1.2,trunk,x,2.5,z);let crown=new THREE.Mesh(new THREE.SphereGeometry(3.2,9,7),treeMat);crown.position.set(x,6,z);crown.castShadow=true;scene.add(crown)}}
+// Car model with body, glass, wheels, lights
+const car=new THREE.Group();scene.add(car);
+box(2.15,.62,4.4,red,0,.75,0,car);box(1.65,.72,1.8,glass,0,1.32,-.15,car);box(1.75,.15,1.3,red,0,1.72,-.15,car);
+for(let x of [-1.12,1.12])for(let z of [-1.4,1.4]){let wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.24,18),rubber);wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);wheel.castShadow=true;car.add(wheel)}
+box(.42,.15,.18,white,-.72,.92,-2.17,car);box(.42,.15,.18,white,.72,.92,-2.17,car);
+box(.42,.14,.12,mat(0xff2424),-.72,.9,2.2,car);box(.42,.14,.12,mat(0xff2424),.72,.9,2.2,car);
+const cps=[new THREE.Vector3(0,0,-180),new THREE.Vector3(200,0,-200),new THREE.Vector3(200,0,200),new THREE.Vector3(-200,0,200),new THREE.Vector3(-200,0,0)];let done=new Set(),cash=0;
+const markers=cps.map(p=>{let g=new THREE.Group();let ring=new THREE.Mesh(new THREE.TorusGeometry(5,.45,10,32),mat(0xffd64b,.3));ring.rotation.x=Math.PI/2;ring.position.y=1.2;g.add(ring);let beam=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,7,8),new THREE.MeshBasicMaterial({color:0xffd64b,transparent:true,opacity:.35}));beam.position.y=4;g.add(beam);g.position.copy(p);scene.add(g);return g});
+let started=false,keys={},speed=0,angle=0,third=true,toastUntil=0,damage=0;
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))e.preventDefault();if(e.key.toLowerCase()==='c')toggleCam();if(e.key.toLowerCase()==='r')reset()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-key]').forEach(b=>{b.addEventListener('pointerdown',()=>keys[b.dataset.key]=true);b.addEventListener('pointerup',()=>keys[b.dataset.key]=false);b.addEventListener('pointerleave',()=>keys[b.dataset.key]=false)});
+function toggleCam(){third=!third;document.getElementById('camBtn').textContent='CAMERA: '+(third?'THIRD PERSON [C]':'COCKPIT [C]')}
+document.getElementById('camBtn').onclick=toggleCam;
+function reset(){car.position.set(0,0,0);angle=0;speed=0}
+function notify(t){let e=document.getElementById('toast');e.textContent=t;e.style.opacity=1;toastUntil=performance.now()+2200}
+document.getElementById('start').onclick=()=>{started=true;document.getElementById('overlay').style.display='none'};
+let last=performance.now();
+function animate(now){requestAnimationFrame(animate);let dt=Math.min(.04,(now-last)/1000);last=now;
+if(started){
+ if(keys.w||keys.arrowup)speed+=36*dt;if(keys.s||keys.arrowdown)speed-=50*dt;
+ speed*=keys[' ']?.88:.985;speed=Math.max(-12,Math.min(42,speed));
+ let steer=(keys.a||keys.arrowleft?-1:0)+(keys.d||keys.arrowright?1:0);angle+=steer*dt*(.8+Math.abs(speed)*.035)*(speed<0?-1:1);
+ car.rotation.y=angle;car.position.x+=Math.sin(angle)*speed*dt;car.position.z-=Math.cos(angle)*speed*dt;
+ cps.forEach((p,i)=>{if(!done.has(i)&&car.position.distanceTo(p)<9){done.add(i);cash+=250;markers[i].visible=false;notify('Checkpoint splnený! +€250');document.getElementById('count').textContent=done.size;document.getElementById('cash').textContent=cash;document.getElementById('mt').textContent=done.size===5?'Mesto preskúmané!':'Checkpoint '+(done.size+1);document.getElementById('md').textContent=done.size===5?'Všetkých päť checkpointov je hotových!':'Nájdi ďalší žltý marker.'}});
+ document.getElementById('speed').textContent=Math.round(Math.abs(speed)*4);document.getElementById('condition').textContent=(100-damage)+'%';
+}
+let target,camPos;if(third){target=new THREE.Vector3(car.position.x,1.2,car.position.z);camPos=new THREE.Vector3(car.position.x-Math.sin(angle)*12,7,car.position.z+Math.cos(angle)*15);camera.position.lerp(camPos,.09);camera.lookAt(target)}else{camera.position.set(car.position.x+Math.sin(angle)*.25,1.55,car.position.z-Math.cos(angle)*.3);camera.rotation.set(0,angle,0)}
+markers.forEach((m,i)=>{if(!done.has(i))m.rotation.y=now*.0006});
+renderer.render(scene,camera);
+let mc=document.getElementById('map'),cx=mc.getContext('2d');mc.width=mc.clientWidth*devicePixelRatio;mc.height=mc.clientHeight*devicePixelRatio;cx.scale(devicePixelRatio,devicePixelRatio);cx.fillStyle='#18252b';cx.fillRect(0,0,mc.clientWidth,mc.clientHeight);cx.strokeStyle='#59666d';for(let i=0;i<mc.clientWidth;i+=20){cx.beginPath();cx.moveTo(i,0);cx.lineTo(i,mc.clientHeight);cx.stroke();cx.beginPath();cx.moveTo(0,i);cx.lineTo(mc.clientWidth,i);cx.stroke()}cps.forEach((p,i)=>{if(!done.has(i)){cx.fillStyle='#ffd64b';cx.beginPath();cx.arc(mc.clientWidth/2+p.x*.18,mc.clientHeight/2+p.z*.18,4,0,7);cx.fill()}});cx.fillStyle='#ff3945';cx.beginPath();cx.arc(mc.clientWidth/2+car.position.x*.18,mc.clientHeight/2+car.position.z*.18,5,0,7);cx.fill();
+if(now>toastUntil)document.getElementById('toast').style.opacity=0;
+}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+</body>
+</html>
